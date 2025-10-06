@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PVWatts V8 Solar Dashboard</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Chart.js for visualization -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <!-- Load Inter font -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f7f9;
+        }
+        .dashboard-card {
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.06);
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-6xl mx-auto">
+        <h1 class="text-3xl font-extrabold text-gray-800 mb-6 flex items-center">
+            <svg class="w-8 h-8 mr-3 text-yellow-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+            Solar Simulation Dashboard
+        </h1>
+
+        <!-- API & Financial Inputs Section -->
+        <div id="input-section" class="dashboard-card bg-white p-6 rounded-xl mb-8">
+            <h2 class="text-xl font-semibold text-gray-700 mb-4 border-b pb-2">System Parameters & Financial Inputs</h2>
+            <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4">
+                
+                <!-- NREL API Inputs -->
+                <div class="col-span-1 flex flex-col">
+                    <label for="api_key" class="text-xs font-semibold text-gray-500 mb-1">API Key</label>
+                    <input type="text" id="api_key" value="DEMO_KEY" class="p-2 border border-gray-300 bg-gray-50 rounded-lg focus:ring-yellow-500 focus:border-yellow-500" disabled title="Use DEMO_KEY or your actual key">
+                </div>
+                
+                <div class="col-span-1 flex flex-col">
+                    <!-- Cleaned up unit notation -->
+                    <label for="system_capacity" class="text-xs font-semibold text-gray-600 mb-1">Capacity (kW)</label>
+                    <input type="number" id="system_capacity" value="4.0" step="0.1" class="p-2 border border-gray-300 rounded-lg focus:ring-yellow-500 focus:border-yellow-500">
+                </div>
+
+                <div class="col-span-1 flex flex-col">
+                    <!-- Cleaned up unit notation -->
+                    <label for="losses" class="text-xs font-semibold text-gray-600 mb-1">Losses (%)</label>
+                    <input type="number" id="losses" value="14.0" step="0.1" class="p-2 border border-gray-300 rounded-lg focus:ring-yellow-500 focus:border-yellow-500">
+                </div>
+
+                <div class="col-span-1 flex flex-col">
+                    <label for="lat" class="text-xs font-semibold text-gray-600 mb-1">Latitude</label>
+                    <input type="number" id="lat" value="40" step="0.001" class="p-2 border border-gray-300 rounded-lg focus:ring-yellow-500 focus:border-yellow-500">
+                </div>
+                
+                <div class="col-span-1 flex flex-col">
+                    <label for="lon" class="text-xs font-semibold text-gray-600 mb-1">Longitude</label>
+                    <input type="number" id="lon" value="-105" step="0.001" class="p-2 border border-gray-300 rounded-lg focus:ring-yellow-500 focus:border-yellow-500">
+                </div>
+                
+                <!-- Financial Inputs -->
+                <div class="col-span-1 flex flex-col">
+                    <!-- Cleaned up unit notation -->
+                    <label for="electricity_rate" class="text-xs font-semibold text-gray-600 mb-1">Rate ($/kWh)</label>
+                    <input type="number" id="electricity_rate" value="0.15" step="0.01" class="p-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500">
+                </div>
+
+                <div class="col-span-1 flex flex-col">
+                    <!-- Cleaned up unit notation -->
+                    <label for="system_cost" class="text-xs font-semibold text-gray-600 mb-1">Total Cost ($)</label>
+                    <input type="number" id="system_cost" value="15000" step="100" class="p-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500">
+                </div>
+
+                <button onclick="fetchPVWattsData()" class="bg-yellow-500 text-white font-bold py-2 rounded-lg hover:bg-yellow-600 transition duration-300 shadow-md col-span-full mt-2">
+                    Run Simulation & Calculate Profit
+                </button>
+            </div>
+            <p id="api-status" class="mt-3 text-sm text-gray-500">
+                <span class="font-medium text-red-600">Note:</span> Actual API calls are blocked in this environment. Data shown below is a local simulation.
+            </p>
+        </div>
+
+        <!-- Metrics Display Section -->
+        <!-- Adjusted grid to accommodate 5 cards responsively (2 cols on mobile, 3 on tablet, 5 on desktop) -->
+        <div id="metrics-display" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6 mb-8">
+            
+            <!-- DC System Capacity (Fix for TypeError) -->
+            <div class="dashboard-card bg-white p-6 rounded-xl flex items-center justify-between">
+                <div>
+                    <p class="text-sm font-medium text-gray-500">System Capacity (DC)</p>
+                    <p id="dc-capacity" class="text-3xl font-bold text-indigo-600 mt-1">--</p>
+                </div>
+                <div class="text-indigo-500 p-2 bg-indigo-100 rounded-full">
+                    <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999L13 10C12.447 10 12 9.553 12 9V7.153C12 6.42 12.447 6 13 6h4.515C17.653 6 18 6.447 18 7v.153C18 7.883 17.553 8.33 17 8.33H13c-.553 0-1 .447-1 1v.667C12 10.553 12.447 11 13 11h6.515C19.653 11 20 11.447 20 12v.153C20 12.883 19.553 13.33 19 13.33H7a3 3 0 01-3-3V7.153C4 6.42 4.447 6 5 6h4.515C9.653 6 10 6.447 10 7v.153C10 7.883 9.553 8.33 9 8.33H5a3 3 0 00-3 3v2.514z"></path></svg>
+                </div>
+            </div>
+
+            <!-- Annual Energy Production -->
+            <div class="dashboard-card bg-white p-6 rounded-xl flex items-center justify-between">
+                <div>
+                    <p class="text-sm font-medium text-gray-500">Annual Production (AC)</p>
+                    <p id="annual-production" class="text-3xl font-bold text-gray-900 mt-1">--</p>
+                </div>
+                <div class="text-yellow-500 p-2 bg-yellow-100 rounded-full">
+                    <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                </div>
+            </div>
+
+            <!-- Annual Savings -->
+            <div class="dashboard-card bg-white p-6 rounded-xl flex items-center justify-between">
+                <div>
+                    <p class="text-sm font-medium text-gray-500">Annual Energy Savings</p>
+                    <p id="annual-savings" class="text-3xl font-bold text-green-600 mt-1">--</p>
+                </div>
+                <div class="text-green-500 p-2 bg-green-100 rounded-full">
+                    <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8V3m0 20v-3"></path></svg>
+                </div>
+            </div>
+
+            <!-- Payback Period -->
+            <div class="dashboard-card bg-white p-6 rounded-xl flex items-center justify-between">
+                <div>
+                    <p class="text-sm font-medium text-gray-500">Simple Payback Period</p>
+                    <p id="payback-period" class="text-3xl font-bold text-blue-600 mt-1">--</p>
+                </div>
+                <div class="text-blue-500 p-2 bg-blue-100 rounded-full">
+                    <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                </div>
+            </div>
+
+            <!-- Capacity Factor -->
+            <div class="dashboard-card bg-white p-6 rounded-xl flex items-center justify-between">
+                <div>
+                    <p class="text-sm font-medium text-gray-500">Capacity Factor</p>
+                    <p id="capacity-factor" class="text-3xl font-bold text-gray-900 mt-1">--</p>
+                </div>
+                <div class="text-gray-500 p-2 bg-gray-100 rounded-full">
+                    <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v14c0 1.1-.9 2-2 2H9z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zM19 19c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"></path></svg>
+                </div>
+            </div>
+        </div>
+
+        <!-- Monthly Production Chart -->
+        <div class="dashboard-card bg-white p-6 rounded-xl">
+            <h2 class="text-xl font-semibold text-gray-700 mb-4">Monthly AC Energy Production</h2>
+            <div class="relative h-96">
+                <canvas id="monthlyChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Global variable for the chart instance
+        let monthlyChartInstance = null;
+        const MONTHS = [
+            'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+            'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+        ];
+
+        // --- MOCK API RESPONSE (Used for demonstration) ---
+        const MOCK_PVWATTS_RESPONSE = {
+            version: '8.0.0',
+            inputs: {
+                system_capacity: 4,
+                losses: 14,
+                lat: 40,
+                lon: -105,
+            },
+            outputs: {
+                ac_annual: 6500.5, // Total annual AC production (kWh)
+                capacity_factor: 18.55, // Capacity factor (%)
+                ac_monthly: [ // Monthly AC production (kWh)
+                    350.0, 410.5, 550.0, 600.0, 680.0, 690.0,
+                    670.0, 650.0, 580.0, 500.0, 420.0, 400.0
+                ],
+            },
+            errors: [],
+            warnings: []
+        };
+        // ----------------------------------------------------
+
+        /**
+         * Simulates fetching data from the PVWatts API and initiates financial calculation.
+         */
+        async function fetchPVWattsData() {
+            // Get PVWatts inputs
+            const capacity = parseFloat(document.getElementById('system_capacity').value) || 0;
+            const losses = parseFloat(document.getElementById('losses').value) || 0;
+            const lat = document.getElementById('lat').value;
+            const lon = document.getElementById('lon').value;
+            
+            // Get Financial inputs
+            const electricityRate = parseFloat(document.getElementById('electricity_rate').value) || 0;
+            const systemCost = parseFloat(document.getElementById('system_cost').value) || 0;
+
+            if (capacity <= 0 || electricityRate <= 0 || systemCost <= 0 || !lat || !lon) {
+                // Clear financial metrics if inputs are invalid/missing
+                document.getElementById('annual-savings').textContent = 'N/A';
+                document.getElementById('payback-period').textContent = 'N/A';
+                document.getElementById('api-status').innerHTML = '<span class="text-red-500 font-medium">Please ensure all input fields (Capacity, Lat/Lon, Rate, Cost) have valid values.</span>';
+                return;
+            }
+
+            // Update DC Capacity display immediately
+            document.getElementById('dc-capacity').textContent = `${capacity.toFixed(1)} kW`;
+            
+            // Show loading state for metrics
+            document.getElementById('annual-production').textContent = 'Loading...';
+            document.getElementById('capacity-factor').textContent = 'Loading...';
+            document.getElementById('annual-savings').textContent = 'Calculating...';
+            document.getElementById('payback-period').textContent = 'Calculating...';
+
+            // --- MOCK DATA EXECUTION ---
+            await new Promise(resolve => setTimeout(resolve, 1000));
+            
+            const pvwattsOutputs = MOCK_PVWATTS_RESPONSE.outputs;
+
+            // Perform Financial Calculation
+            const annualProd = pvwattsOutputs.ac_annual;
+            const annualSavings = annualProd * electricityRate;
+            const paybackPeriod = systemCost / annualSavings;
+
+            // Render all dashboard sections
+            renderDashboard(pvwattsOutputs, annualSavings, paybackPeriod);
+            document.getElementById('api-status').innerHTML = 'Data loaded from **local simulation** mirroring NREL PVWatts V8 structure.';
+            // ---------------------------
+        }
+
+        /**
+         * Renders the key metrics (including financial) and updates the Chart.js graph.
+         */
+        function renderDashboard(outputs, annualSavings, paybackPeriod) {
+            const annualProd = outputs.ac_annual;
+            const capacityFactor = outputs.capacity_factor;
+            const monthlyData = outputs.ac_monthly;
+
+            // 1. Update Key Metrics (Production & Performance)
+            document.getElementById('annual-production').textContent = `${annualProd.toLocaleString(undefined, { maximumFractionDigits: 0 })} kWh`;
+            document.getElementById('capacity-factor').textContent = `${capacityFactor.toFixed(2)} %`;
+
+            // 2. Update Financial Metrics (New)
+            document.getElementById('annual-savings').textContent = `$${annualSavings.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+            document.getElementById('payback-period').textContent = `${paybackPeriod.toFixed(2)} Yrs`;
+
+            // 3. Render Chart
+            if (monthlyChartInstance) {
+                monthlyChartInstance.data.datasets[0].data = monthlyData;
+                monthlyChartInstance.update();
+            } else {
+                const ctx = document.getElementById('monthlyChart').getContext('2d');
+                monthlyChartInstance = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: MONTHS,
+                        datasets: [{
+                            label: 'AC Production (kWh)',
+                            data: monthlyData,
+                            backgroundColor: 'rgba(251, 191, 36, 0.8)', // Tailwind yellow-400
+                            borderColor: 'rgb(245, 158, 11)', // Tailwind yellow-600
+                            borderWidth: 1,
+                            borderRadius: 6,
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                display: false
+                            },
+                            title: {
+                                display: false
+                            },
+                        },
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                title: {
+                                    display: true,
+                                    text: 'Energy Production (kWh)'
+                                },
+                                grid: {
+                                    color: 'rgba(200, 200, 200, 0.2)'
+                                }
+                            },
+                            x: {
+                                grid: {
+                                    display: false
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+        }
+
+        // Initialize the dashboard on load with mock data
+        window.onload = () => {
+            // Set initial DC Capacity display based on default input value
+            const initialCapacity = parseFloat(document.getElementById('system_capacity').value);
+            // This line is now valid as the element with ID 'dc-capacity' exists.
+            document.getElementById('dc-capacity').textContent = `${initialCapacity.toFixed(1)} kW`;
+            
+            fetchPVWattsData();
+        };
+
+    </script>
+</body>
+</html>
